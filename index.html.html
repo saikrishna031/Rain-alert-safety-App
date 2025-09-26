@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Rain Alert & Safety App</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{ --primary:#1a73e8; --secondary:#34a853; --danger:#ea4335; --dark:#202124; --light:#f8f9fa; --gray:#5f6368; }
+/* Global Reset and Base */
+*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Roboto,Arial,sans-serif}
+body{background:#f0f2f5;color:var(--dark);line-height:1.5; scroll-behavior: smooth;} /* Added scroll-behavior */
+.container{max-width:1200px;margin:0 auto;padding:0 16px}
+/* Header/Nav */
+header{background:linear-gradient(135deg,var(--primary),#0d47a1);color:white;padding:12px 0;box-shadow:0 2px 8px rgba(0,0,0,0.08); position: sticky; top: 0; z-index: 1000;} /* Sticky header */
+.header-content{display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.2rem}
+nav ul{display:flex;list-style:none;gap:14px}
+nav a{color:white;text-decoration:none;padding:6px 10px;border-radius:6px}
+nav a:hover, nav a.active{background:rgba(255,255,255,0.15)}
+/* Buttons */
+.btn{padding:8px 12px;border-radius:6px;border:none;cursor:pointer;font-weight:600}
+.btn-primary{background:white;color:var(--primary)}
+.btn-secondary{background:var(--secondary);color:white;}
+.btn-outline{background:transparent;color:white;border:1px solid rgba(255,255,255,0.3)}
+/* Layout */
+.main-content{display:grid;grid-template-columns:1fr 320px;gap:18px;margin:18px 0}
+.card{background:white;border-radius:10px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,0.04); margin-bottom: 18px;} /* Added margin-bottom */
+.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #eee;padding-bottom:8px}
+.card-title{font-weight:700}
+#map{height:420px;border-radius:8px}
+.weather-dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.weather-card{border-radius:8px;padding:14px;color:white;display:flex;flex-direction:column;align-items:center;text-align:center}
+.weather-icon{font-size:2.2rem;margin-bottom:8px}
+.temp{font-weight:800;font-size:1.6rem}
+.alert-badge{background:var(--danger);color:white;padding:6px 10px;border-radius:20px;margin-top:8px;font-size:0.85rem}
+.contacts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.contact-card{border-left:4px solid var(--primary);background:#fafafa;padding:10px;border-radius:6px}
+.contact-actions{display:flex;gap:8px;margin-top:8px}
+.post-input{width:100%;padding:10px;border-radius:8px;border:1px solid #ddd;min-height:72px;resize:vertical}
+.post{border-bottom:1px solid #eee;padding:12px 0}
+.sidebar{display:flex;flex-direction:column;gap:14px}
+.quick-links a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:6px;color:var(--dark);text-decoration:none}
+.quick-links a:hover{background:#f2f4f8}
+/* Modals & Forms */
+.alert-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:1200;justify-content:center;align-items:center}
+.modal-content{background:white;padding:20px;border-radius:8px;max-width:600px;width:95%;max-height:80vh;overflow:auto}
+.form-input-text{width:100%;padding:10px;border-radius:6px;border:1px solid #ddd;margin-top:4px}
+/* Spinners & Toasts */
+.spinner{border:4px solid #f3f3f3;border-top:4px solid var(--primary);border-radius:50%;width:36px;height:36px;animation:spin 1.4s linear infinite;margin:10px auto}
+@keyframes spin{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+.toast{position:fixed;right:18px;bottom:18px;background:var(--primary);color:white;padding:12px 14px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.18);display:flex;align-items:center;gap:10px;transform:translateY(40px);opacity:0;transition:all .28s;z-index:1300}
+.toast.show{transform:translateY(0);opacity:1}
+
+/* Back-to-Top Button Style */
+#backToTopBtn {
+display: none; 
+position: fixed; 
+bottom: 80px; 
+ right: 20px;
+z-index: 1100; 
+ border: none;
+ outline: none;
+ background-color: var(--primary);
+ color: white;
+ cursor: pointer;
+ padding: 12px 14px;
+ border-radius: 50%;
+ font-size: 18px;
+ box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+}
+
+/* Responsive */
+@media (max-width:900px){.main-content{grid-template-columns:1fr}.header-content{flex-direction:column;gap:10px}nav ul{flex-wrap:wrap;justify-content:center}}
+</style>
+</head>
+<body>
+<header>
+<div class="container">
+<div class="header-content">
+<div style="display:flex;align-items:center;gap:10px;width:100%;justify-content:space-between">
+<div style="display:flex;gap:12px;align-items:center">
+<div class="logo"><i class="fas fa-cloud-showers-heavy"></i> RainAlert</div>
+<nav><ul>
+<li><a href="#dashboardSection" class="active" data-section="dashboard">Dashboard</a></li>
+<li><a href="#alertsSection" id="alertsLink" data-section="alerts">Alerts</a></li>
+<li><a href="#emergencySection" id="emergencyLink" data-section="emergency">Emergency</a></li>
+<li><a href="#communitySection" id="communityLink" data-section="community">Community</a></li>
+<li><a href="#safetyTipsSection" id="safetyTipsLink" data-section="safetyTips">Safety Tips</a></li>
+</ul></nav>
+</div>
+<div style="display:flex;gap:10px;align-items:center">
+<div id="currentLocation" style="display:flex;align-items:center;gap:6px;color:rgba(255,255,255,0.95)"><i class="fas fa-map-marker-alt"></i> Detecting location...</div>
+<div style="display:flex;gap:6px">
+<button class="btn btn-outline" id="loginBtn">Login</button>
+<button class="btn btn-primary" id="registerBtn">Register</button>
+</div>
+</div>
+</div>
+</div>
+</header>
+<div class="container">
+<div class="main-content">
+<div>
+<div class="card" id="dashboardSection">
+<div class="card-header">
+<h3 class="card-title">Weather Dashboard</h3>
+<div id="weatherSummary" style="color:var(--gray)">Updating...</div>
+</div>
+<div class="weather-dashboard" id="weatherDashboard">
+<div class="spinner" id="weatherSpinner"></div>
+</div>
+</div>
+<div class="card">
+<div class="card-header">
+<h3 class="card-title">Flood Risk Areas</h3>
+<div class="map-legend"><span style="color:var(--danger)"><i class="fas fa-circle"></i> High Risk</span> <span style="color:#fbbc05;margin-left:10px"><i class="fas fa-circle"></i> Medium Risk</span></div>
+</div>
+<div id="map"></div>
+</div>
+<div class="card" id="emergencySection">
+<div class="card-header">
+<h3 class="card-title">Emergency Contacts</h3>
+<div>
+<input type="text" id="contactSearch" class="form-input" placeholder="Search contacts..." style="padding:8px;border-radius:6px;border:1px solid #ddd">
+</div>
+</div>
+<div class="contacts-grid" id="contactsContainer">
+<div class="spinner" id="contactsSpinner"></div>
+</div>
+</div>
+<div class="card" id="communitySection">
+<div class="card-header">
+<h3 class="card-title">Community Updates</h3>
+<div><button class="btn btn-primary" id="newPostBtn"><i class="fas fa-plus"></i> New Post</button></div>
+</div>
+<div id="postForm" style="display:none;margin-bottom:10px">
+<textarea id="postContent" class="post-input" placeholder="Share an update about your area..."></textarea>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+<button class="btn btn-outline" id="cancelPost">Cancel</button>
+<button class="btn btn-primary" id="submitPost">Post</button>
+</div>
+</div>
+<div id="communityFeed"><div class="spinner" id="postsSpinner"></div></div>
+</div>
+</div>
+<aside class="sidebar" id="alertsSection">
+<div class="card">
+<div class="card-header"><h3 class="card-title">Quick Actions</h3></div>
+<ul class="quick-links" style="list-style:none;padding:8px">
+<li><a href="#" id="alertPrefsLink"><i class="fas fa-bell"></i> Set Alert Preferences</a></li>
+<li><a href="#" id="safeRoutesLink"><i class="fas fa-map-marked-alt"></i> View Safe Routes</a></li>
+<li><a href="#" id="emergencyPrepLink"><i class="fas fa-first-aid"></i> Emergency Preparedness</a></li>
+<li><a href="#" id="downloadGuideLink"><i class="fas fa-download"></i> Download Safety Guide</a></li>
+<li><a href="#" id="volunteerLink"><i class="fas fa-users"></i> Volunteer Opportunities</a></li>
+</ul>
+</div>
+<div class="card" id="safetyTipsSection">
+<div class="card-header"><h3 class="card-title">Safety Tips</h3></div>
+<div style="padding:8px;line-height:1.5">
+<div style="margin-bottom:10px"><b>Avoid Flooded Areas</b><div style="color:var(--gray);font-size:0.95rem">Do not walk or drive through flood waters.</div></div>
+<div style="margin-bottom:10px"><b>Emergency Kit</b><div style="color:var(--gray);font-size:0.95rem">Keep water, food, medicines, documents.</div></div>
+<div><b>Stay Informed</b><div style="color:var(--gray);font-size:0.95rem">Monitor weather & community alerts.</div></div>
+</div>
+</div>
+</aside>
+</div>
+</div>
+
+<div class="alert-modal" id="loginModal">
+<div class="modal-content" style="max-width:400px">
+<h3><i class="fas fa-user-circle"></i> User Login</h3>
+<hr style="margin:10px 0"/>
+<form id="loginForm">
+<label for="login-email">Email:</label>
+<input type="email" id="login-email" class="form-input-text" required placeholder="Enter your email">
+ <label for="login-password" style="margin-top:10px; display:block">Password:</label>
+<input type="password" id="login-password" class="form-input-text" required placeholder="Enter your password">
+<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;">
+<button type="button" class="btn btn-outline" onclick="hideModal('loginModal')" style="color:var(--dark); border-color:#ccc">Cancel</button>
+<button type="submit" class="btn btn-primary" style="background:var(--primary); color:white" id="modalLoginBtn">Login</button>
+</div>
+</form>
+</div>
+</div>
+
+<div class="alert-modal" id="registerModal">
+<div class="modal-content" style="max-width:400px">
+ <h3><i class="fas fa-user-plus"></i> New Account Registration</h3>
+ <hr style="margin:10px 0"/>
+ <form id="registerForm">
+<label for="reg-email">Email:</label>
+ <input type="email" id="reg-email" class="form-input-text" required placeholder="Choose your email">
+ <label for="reg-password" style="margin-top:10px; display:block">Password:</label>
+ <input type="password" id="reg-password" class="form-input-text" required placeholder="Create a password">
+ <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;">
+ <button type="button" class="btn btn-outline" onclick="hideModal('registerModal')" style="color:var(--dark); border-color:#ccc">Cancel</button>
+ <button type="submit" class="btn btn-primary" style="background:var(--primary); color:white" id="modalRegisterBtn">Register</button>
+ </div>
+ </form>
+</div>
+</div>
+
+<div class="alert-modal" id="alertPrefsModal">
+<div class="modal-content">
+<h3><i class="fas fa-bell"></i> Set Alert Preferences</h3>
+<hr style="margin:10px 0"/>
+<p>Choose the types of alerts you wish to receive.</p>
+<div style="margin-top:15px; display:flex; flex-direction:column; gap:10px">
+ <label><input type="checkbox" checked> High Flood Risk Alerts</label>
+<label><input type="checkbox" checked> Heavy Rainfall Warnings</label>
+ <label><input type="checkbox"> Localized Weather Updates</label>
+<label><input type="checkbox"> Shelter Opening Notifications</label>
+</div>
+<button class="btn btn-primary" style="margin-top:20px; float:right" onclick="saveAlertPrefs()">Save Preferences</button>
+</div>
+</div>
+
+<div class="alert-modal" id="safeRoutesModal">
+<div class="modal-content">
+<h3><i class="fas fa-map-marked-alt"></i> View Safe Routes</h3>
+<hr style="margin:10px 0"/>
+<p>Routes shown on the map are dynamically updated based on real-time flooding data.</p>
+<div style="margin-top:10px">
+<button class="btn btn-secondary" onclick="simulateSafeRoute('GHMC Shelter')"><i class="fas fa-map-signs"></i> Route to GHMC Shelter</button>
+<button class="btn btn-secondary" onclick="simulateSafeRoute('Apollo Hospital')"><i class="fas fa-map-signs"></i> Route to Apollo Hospital</button>
+</div>
+<p style="margin-top:15px; font-size:0.9rem; color:var(--danger)">🔴 **Disclaimer:** Safe routes are advisory and should be verified locally.</p>
+</div>
+</div>
+
+<div class="alert-modal" id="emergencyPrepModal">
+<div class="modal-content">
+<h3><i class="fas fa-first-aid"></i> Emergency Preparedness Checklist</h3>
+<hr style="margin:10px 0"/>
+<div style="display:flex; flex-direction:column; gap:10px">
+ <div><strong>Emergency Kit:</strong> Water, non-perishable food, first-aid kit, medicines, copies of documents.</div>
+ <div><strong>Power:</strong> Fully charge phones, laptops, and power banks. Keep flashlights and extra batteries ready.</div>
+ <div><strong>Evacuation Plan:</strong> Know your closest shelter (shown on map) and your family's meeting point.</div>
+ <div><strong>Insurance:</strong> Review your home/renter's insurance policy for flood coverage.</div>
+</div>
+<button class="btn btn-outline" style="margin-top:20px; float:right" onclick="hideModal('emergencyPrepModal')">Close</button>
+</div>
+</div>
+
+<div class="alert-modal" id="volunteerModal">
+<div class="modal-content">
+<h3><i class="fas fa-users"></i> Volunteer Opportunities</h3>
+<hr style="margin:10px 0"/>
+<p>Your help is valuable during monsoon season. Join our efforts!</p>
+<form style="margin-top:15px">
+ <label for="volunteer-name">Name:</label><input type="text" id="volunteer-name" class="form-input-text" style="height:auto; margin-bottom:10px" placeholder="Your Name">
+ <label for="volunteer-skill">Skill/Area of Interest:</label><select id="volunteer-skill" class="form-input-text" style="height:auto; padding:10px; margin-bottom:10px; min-height:42px">
+ <option>Logistics & Transport</option>
+ <option>First Aid & Medical</option>
+ <option>Shelter Management</option>
+ <option>Community Awareness</option>
+ </select>
+ <button type="button" class="btn btn-primary" onclick="submitVolunteerForm()">Submit Application</button>
+</form>
+</div>
+</div>
+
+<button onclick="topFunction()" id="backToTopBtn" title="Go to top"><i class="fas fa-arrow-up"></i></button>
+
+<div class="toast" id="toast"><i class="fas fa-check-circle"></i><span id="toastMessage">Action completed</span></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// =========================================================
+// GLOBAL UTILITY FUNCTIONS (Must be outside the IIFE to work with HTML onclick)
+// =========================================================
+function el(sel){return document.querySelector(sel)}
+function elAll(sel){return Array.from(document.querySelectorAll(sel))}
+function showToast(msg){ 
+    const toast = el('#toast'); 
+    el('#toastMessage').textContent = msg; 
+    toast.classList.add('show'); 
+    setTimeout(()=>toast.classList.remove('show'), 3000); 
+}
+function showModal(id){ el(`#${id}`).style.display='flex'; }
+function hideModal(id){ el(`#${id}`).style.display='none'; }
+// End Global Utils
+// =========================================================
+
+(function(){
+// ========== CONFIG ==========
+const OPENWEATHERMAP_API_KEY = '653df96fdaf351cc43d2b1b989745ddf'; // <- YOUR KEY
+
+// Simulated flood-risk dataset
+const highRiskAreas = [ { lat: 17.4250, lng: 78.4467, name: "Hussain Sagar Lake Area" }, { lat: 17.3650, lng: 78.4767, name: "Musi River Banks" }, { lat: 17.4050, lng: 78.5167, name: "Kukatpally Low-Lying Areas" } ];
+const mediumRiskAreas = [ { lat: 17.4450, lng: 78.3867, name: "Banjara Hills" }, { lat: 17.3450, lng: 78.5567, name: "L.B. Nagar" }, { lat: 17.4950, lng: 78.3967, name: "Secunderabad" } ];
+const shelters = [ { lat: 17.3850, lng: 78.4867, name: "GHMC Emergency Shelter" }, { lat: 17.4250, lng: 78.4467, name: "Hussain Sagar Shelter" }, { lat: 17.3650, lng: 78.4767, name: "Musi River Shelter" } ];
+
+// Hardcoded emergency contacts
+const contacts = [
+{ name:"Greater Hyderabad Municipal Corporation", type:"Municipal Authority", phone:"040-21111111", address:"GHMC Head Office", lat:17.3850, lng:78.4867 },
+{ name:"Emergency Disaster Response", type:"Emergency Service", phone:"108", address:"Telangana State Emergency Services", lat:17.3900, lng:78.4800 },
+{ name:"Fire Brigade", type:"Emergency Service", phone:"101", address:"Hyderabad Fire Department", lat:17.3950, lng:78.4700 },
+{ name:"Emergency Shelter - Secunderabad", type:"Shelter", phone:"040-27810010", address:"Secunderabad Community Hall", lat:17.4950, lng:78.3967 },
+{ name:"Apollo Hospitals Emergency", type:"Hospital", phone:"040-23607777", address:"Jubilee Hills, Hyderabad", lat:17.4230, lng:78.4730 },
+{ name:"Yashoda Hospitals Emergency", type:"Hospital", phone:"040-45674567", address:"Malakpet, Hyderabad", lat:17.3670, lng:78.5020 }
+];
+
+// ========== STATE ==========
+let userCoords = null;
+let map, userMarker, riskLayerGroup, shelterGroup, routeLayer;
+
+
+// ========== INIT ==========
+document.addEventListener('DOMContentLoaded', initApp);
+function initApp(){ 
+    initMap(); 
+    detectLocation(); 
+    loadInitialData(); 
+    setupEventListeners(); 
+    checkLoginStatus(); 
+    setupBackToTop();   
+}
+
+// ========== MAP ==========
+function initMap(){
+    map = L.map('map').setView([17.3850,78.4867], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+    riskLayerGroup = L.layerGroup().addTo(map);
+    shelterGroup = L.layerGroup().addTo(map);
+    plotRiskAreas();
+    plotShelters();
+}
+function plotRiskAreas(){
+    riskLayerGroup.clearLayers();
+    highRiskAreas.forEach(a=>{L.circle([a.lat,a.lng],{color:'red',fillColor:'red',fillOpacity:0.5,radius:600}).addTo(riskLayerGroup).bindPopup(`<b>${a.name}</b><br>High Flood Risk`);});
+    mediumRiskAreas.forEach(a=>{L.circle([a.lat,a.lng],{color:'#fbbc05',fillColor:'#fbbc05',fillOpacity:0.5,radius:400}).addTo(riskLayerGroup).bindPopup(`<b>${a.name}</b><br>Medium Flood Risk`);});
+}
+function plotShelters(){
+    shelterGroup.clearLayers();
+    shelters.forEach(s=>{
+        L.marker([s.lat,s.lng],{icon:L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/252/252025.png',iconSize:[28,28]})})
+        .addTo(shelterGroup)
+        .bindPopup(`<b>${s.name}</b><br>Emergency Shelter`);
+    });
+}
+
+// ========== WEATHER ==========
+function loadWeather(lat=17.3850,lng=78.4867){
+    const spinner = el('#weatherSpinner'); spinner.style.display='block';
+    fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&appid=${OPENWEATHERMAP_API_KEY}&units=metric`)
+    .then(res=>res.json())
+    .then(data=>{
+        spinner.style.display='none';
+        renderWeather([data]);
+        el('#weatherSummary').textContent = `${data.weather[0].main}, Wind: ${data.wind.speed.toFixed(1)} m/s`;
+    })
+    .catch(err=>{spinner.style.display='none';console.error(err); showToast('Failed to fetch weather');});
+}
+function renderWeather(dataArr){
+    const container = el('#weatherDashboard'); container.innerHTML='';
+    dataArr.forEach(d=>{
+        const iconClass = getWeatherIcon(d.weather[0].main);
+        let color, text, alertBadge = '';
+        const card = document.createElement('div'); 
+        card.className='weather-card'; 
+        
+        if (d.weather[0].main.toLowerCase() === 'rain' || d.weather[0].main.toLowerCase() === 'thunderstorm') {
+            card.style.background = 'linear-gradient(135deg, var(--danger), #ff8a65)';
+            alertBadge = '<div class="alert-badge">Heavy Rain Warning</div>';
+        } else {
+            card.style.background = 'linear-gradient(135deg,#1e90ff,#00bfff)';
+        }
+
+        card.innerHTML=`<div class="weather-icon"><i class="${iconClass}"></i></div>
+        <div class="temp">${d.main.temp.toFixed(1)}°C</div>
+        <div>${d.weather[0].description}</div>
+        ${alertBadge}`;
+        container.appendChild(card);
+    });
+}
+function getWeatherIcon(main){
+    switch(main.toLowerCase()){case 'clear':return 'fas fa-sun';case 'clouds':return 'fas fa-cloud';case 'rain':return 'fas fa-cloud-showers-heavy';case 'thunderstorm':return 'fas fa-bolt';case 'snow':return 'fas fa-snowflake';case 'drizzle':return 'fas fa-cloud-rain';default:return 'fas fa-cloud';}
+}
+
+// ========== LOCATION ==========
+function detectLocation(){
+    if(navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(pos=>{
+            userCoords=[pos.coords.latitude,pos.coords.longitude];
+            el('#currentLocation').textContent=`Lat:${pos.coords.latitude.toFixed(2)} Lon:${pos.coords.longitude.toFixed(2)}`;
+            if(userMarker) map.removeLayer(userMarker);
+            userMarker=L.marker(userCoords).addTo(map).bindPopup('You are here').openPopup();
+            map.setView(userCoords,12);
+            loadWeather(pos.coords.latitude,pos.coords.longitude);
+        }, err=>{
+            console.warn(err); showToast('Location access denied. Using default location'); loadWeather();});
+    }else{showToast('Geolocation not supported'); loadWeather();}
+}
+
+// ========== CONTACTS ==========
+function loadInitialData(){renderContacts(contacts); loadPosts();}
+function renderContacts(list){
+    const container = el('#contactsContainer'); container.innerHTML='';
+    list.forEach(c=>{
+        const card = document.createElement('div'); card.className='contact-card';
+        card.innerHTML=`<b>${c.name}</b><div>${c.type}</div><div>${c.phone}</div>
+        <div class="contact-actions">
+        <button class="contact-btn btn-call" onclick="callContact('${c.phone}')" style="background:#ddd; border:none; padding:6px 10px; border-radius:4px; cursor:pointer"><i class="fas fa-phone"></i> Call</button>
+        <button class="contact-btn btn-map" onclick="showContactOnMap(${c.lat},${c.lng},'${c.name}')" style="background:#ddd; border:none; padding:6px 10px; border-radius:4px; cursor:pointer"><i class="fas fa-map-marker-alt"></i> View Map</button>
+        </div>`;
+        container.appendChild(card);
+    });
+}
+window.callContact = function(phone){showToast(`Calling ${phone}...`);}
+window.showContactOnMap = function(lat,lng,name){ 
+    if(userMarker) map.removeLayer(userMarker);
+    if(routeLayer) map.removeLayer(routeLayer);
+
+    map.setView([lat,lng],15); 
+    L.marker([lat,lng], {icon:L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/33/33622.png',iconSize:[28,28], iconAnchor:[14,28]})}).addTo(map).bindPopup(`<b>${name}</b>`).openPopup(); 
+    showToast(`${name} shown on map`);
+}
+
+// ========== COMMUNITY POSTS (UPDATED FOR LOCAL STORAGE) ==========
+let posts=[]; 
+
+function savePosts() {
+    localStorage.setItem('communityPosts', JSON.stringify(posts));
+}
+
+function loadPosts(){ 
+    const savedPosts = localStorage.getItem('communityPosts');
+    
+    if (savedPosts) {
+        posts = JSON.parse(savedPosts); // Use saved posts
+    } else {
+        // Fallback to the default post if nothing is saved
+        posts=[{user:'Admin',content:'Stay safe! Avoid flood-prone areas.'}]; 
+    }
+    
+    renderPosts();
+}
+
+function renderPosts(){ 
+    const container=el('#communityFeed'); 
+    container.innerHTML=''; 
+    posts.forEach(p=>{
+        const div=document.createElement('div'); 
+        div.className='post'; 
+        div.innerHTML=`<b>${p.user}</b>: ${p.content}`; 
+        container.appendChild(div);
+    });
+}
+// ===============================================================
+
+// ========== USER AUTHENTICATION (with Local Storage) ==========
+function checkLoginStatus() {
+    const username = localStorage.getItem('rainalertUser');
+    if (username) {
+        el('#loginBtn').textContent = `Welcome, ${username}`;
+        el('#registerBtn').style.display = 'none';
+        el('#loginBtn').onclick = logoutUser; // Change login button function to logout
+    } else {
+        el('#loginBtn').textContent = 'Login';
+        el('#registerBtn').style.display = 'block';
+        el('#loginBtn').onclick = (e) => { e.preventDefault(); showModal('loginModal'); };
+    }
+}
+
+function handleLogin(e){
+    e.preventDefault();
+    const email = el('#login-email').value.trim();
+    const password = el('#login-password').value;
+    
+    // Simple simulation: check if fields are non-empty
+    if (email && password) {
+        const username = email.split('@')[0]; // Use part of email as username
+        localStorage.setItem('rainalertUser', username); // Store status
+        
+        hideModal('loginModal');
+        el('#login-email').value = '';
+        el('#login-password').value = '';
+
+        checkLoginStatus(); // Update UI
+        showToast('Login successful! 👋');
+    } else {
+        showToast('Please enter your email and password.', 'error');
+    }
+}
+
+function handleRegister(e){
+    e.preventDefault();
+    const email = el('#reg-email').value.trim();
+    const password = el('#reg-password').value;
+    
+    if (email && password.length >= 6) {
+        hideModal('registerModal');
+        el('#reg-email').value = '';
+        el('#reg-password').value = '';
+        showToast(`Account created for ${email}. Please log in.`);
+    } else {
+        showToast('Please enter a valid email and a password of 6+ characters.');
+    }
+}
+
+function logoutUser(e) {
+    e.preventDefault();
+    localStorage.removeItem('rainalertUser');
+    checkLoginStatus();
+    showToast('Logged out successfully.');
+}
+
+// ========== QUICK-ACTION FUNCTIONS ==========
+window.saveAlertPrefs = function(){
+    hideModal('alertPrefsModal');
+    showToast('Alert preferences saved successfully! ✅');
+}
+
+function simulateSafeRoute(destinationName){
+    hideModal('safeRoutesModal');
+    if(routeLayer) map.removeLayer(routeLayer);
+    
+    let destination;
+    if (destinationName === 'GHMC Shelter') {
+        destination = contacts.find(c => c.name === "Greater Hyderabad Municipal Corporation");
+    } else if (destinationName === 'Apollo Hospital') {
+        destination = contacts.find(c => c.name === "Apollo Hospitals Emergency");
+    }
+
+    if (!userCoords || !destination) {
+        showToast('Cannot plot route: location data missing.', 'error');
+        return;
+    }
+
+    const startPoint = userCoords;
+    const endPoint = [destination.lat, destination.lng];
+    
+    // Clear previous route layers from the map if they exist
+    if (map.routeMarker) map.removeLayer(map.routeMarker);
+    if (map.destinationMarker) map.removeLayer(map.destinationMarker);
+
+
+    const routeCoords = [startPoint, endPoint];
+    routeLayer = L.polyline(routeCoords, {color: 'blue', weight: 5, opacity: 0.8}).addTo(map);
+    
+    // Add markers for start and end
+    map.routeMarker = L.marker(startPoint).addTo(map).bindPopup('Your Location').openPopup();
+    map.destinationMarker = L.marker(endPoint, {icon:L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/33/33622.png',iconSize:[28,28], iconAnchor:[14,28]})}).addTo(map).bindPopup(`Destination: ${destinationName}`).openPopup();
+
+    map.fitBounds(routeLayer.getBounds(), { padding: [50, 50] });
+    
+    showToast(`Safe route to ${destinationName} plotted on map! 🗺️`);
+}
+
+function downloadSafetyGuide(){
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    doc.setFontSize(22);
+    doc.text("RainAlert Monsoon Safety Guide", 10, 20);
+    doc.setFontSize(14);
+    doc.text("1. Emergency Kit Checklist", 10, 35);
+    doc.setFontSize(12);
+    doc.text("   - Water, Non-perishable food (3 days supply)", 10, 45);
+    doc.text("   - First-aid kit and essential medicines", 10, 55);
+    doc.text("   - Flashlight and extra batteries", 10, 65);
+    doc.text("   - Important documents (copies)", 10, 75);
+    doc.text("2. Safety Rules", 10, 90);
+    doc.text("   - Turn Around, Don't Drown: Never walk or drive through flood waters.", 10, 100);
+    doc.text("   - Disconnect main power if flood is imminent.", 10, 110);
+    doc.text("   - Monitor local alerts constantly.", 10, 120);
+
+    doc.save("RainAlert_Safety_Guide.pdf");
+    showToast('Safety Guide downloaded! 💾');
+}
+
+window.submitVolunteerForm = function(){
+    const name = el('#volunteer-name').value;
+    const skill = el('#volunteer-skill').value;
+    if(name && skill){
+        hideModal('volunteerModal');
+        showToast(`Thank you, ${name}! We've noted your interest in ${skill}.`);
+        el('#volunteer-name').value = '';
+    } else {
+        showToast('Please fill out all fields.');
+    }
+}
+
+// ========== NAVIGATION & UI HANDLERS ==========
+
+// Function to smoothly scroll to a section
+function scrollToSection(e) {
+    e.preventDefault();
+    const targetId = this.getAttribute('href').substring(1);
+    const targetElement = document.getElementById(targetId);
+    if (targetElement) {
+        window.scrollTo({
+            top: targetElement.offsetTop - 70, // Offset by header height
+            behavior: 'smooth'
+        });
+
+        // Update active class
+        elAll('nav a').forEach(a => a.classList.remove('active'));
+        this.classList.add('active');
+    }
+}
+
+// Back to Top functionality
+function setupBackToTop() {
+    const backToTopBtn = el("#backToTopBtn");
+    window.onscroll = function() {
+        if (document.body.scrollTop > 200 || document.documentElement.scrollTop > 200) {
+            backToTopBtn.style.display = "block";
+        } else {
+            backToTopBtn.style.display = "none";
+        }
+    };
+}
+
+window.topFunction = function() {
+    document.body.scrollTop = 0; // For Safari
+    document.documentElement.scrollTop = 0; // For Chrome, Firefox, IE and Opera
+}
+
+// ========== EVENT LISTENERS SETUP ==========
+function setupEventListeners(){
+// Community Post Setup
+el('#newPostBtn').onclick=()=>el('#postForm').style.display='block';
+el('#cancelPost').onclick=()=>el('#postForm').style.display='none';
+
+// UPDATED: Post submission logic now calls savePosts()
+el('#submitPost').onclick=()=>{
+    const val = el('#postContent').value.trim();
+    if(val){ 
+        // 1. Add new post to the array
+        posts.unshift({user: localStorage.getItem('rainalertUser') || 'Guest',content:val}); 
+        
+        // 2. Clear input and hide form
+        el('#postContent').value=''; 
+        el('#postForm').style.display='none'; 
+        
+        // 3. Save the updated array to Local Storage
+        savePosts(); 
+        
+        // 4. Update the display
+        renderPosts(); 
+        showToast('Post submitted'); 
+    }else{
+        showToast('Cannot post empty message');
+    }
+};
+
+el('#contactSearch').addEventListener('input', e=>{ const term=e.target.value.toLowerCase(); renderContacts(contacts.filter(c=>c.name.toLowerCase().includes(term)||c.type.toLowerCase().includes(term)));});
+
+// User Auth Link Event Listeners
+// Login/Register button functions are set/reset in checkLoginStatus
+el('#registerBtn').onclick = (e) => { e.preventDefault(); showModal('registerModal'); };
+el('#loginForm').onsubmit = handleLogin;
+el('#registerForm').onsubmit = handleRegister;
+
+// Navigation Link Event Listeners
+elAll('nav a').forEach(link => {
+    link.addEventListener('click', scrollToSection);
+});
+
+
+// Quick-Action Link Event Listeners
+el('#alertPrefsLink').onclick = (e) => { e.preventDefault(); showModal('alertPrefsModal'); };
+el('#safeRoutesLink').onclick = (e) => { e.preventDefault(); showModal('safeRoutesModal'); };
+el('#emergencyPrepLink').onclick = (e) => { e.preventDefault(); showModal('emergencyPrepModal'); };
+el('#downloadGuideLink').onclick = (e) => { e.preventDefault(); downloadSafetyGuide(); };
+el('#volunteerLink').onclick = (e) => { e.preventDefault(); showModal('volunteerModal'); };
+}
+})();
+</script>
+</body>
+</html>
